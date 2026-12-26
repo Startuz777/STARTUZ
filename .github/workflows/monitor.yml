@@ -1,0 +1,59 @@
+name: STARTUZ monitor
+
+on:
+  workflow_dispatch:
+    inputs:
+      summary:
+        description: "Send daily summary to Telegram"
+        default: "false"
+  schedule:
+    # Every 30 minutes: health + reminders + server check
+    - cron: '*/30 * * * *'
+    # Daily summary at 06:00 UTC (09:00 Moscow)
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: startuz-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: main
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+
+      - name: Restore monitor state
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/startuz-monitor-state.json
+          key: startuz-monitor-${{ github.run_id }}
+          restore-keys: startuz-monitor-
+
+      - name: Run monitor
+        env:
+          STARTUZ_WORKER: https://startuz-config.korneenko-1.workers.dev
+          STARTUZ_CLIENT_KEY: ${{ secrets.STARTUZ_CLIENT_KEY }}
+          STARTUZ_ADMIN_KEY: ${{ secrets.STARTUZ_ADMIN_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATE_FILE: /tmp/startuz-monitor-state.json
+          SUMMARY: ${{ (github.event_name == 'workflow_dispatch' && inputs.summary == 'true') || github.event.schedule == '0 6 * * *' }}
+        run: python3 scripts/startuz_monitor.py
+
+      - name: Save monitor state
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/startuz-monitor-state.json
+          key: startuz-monitor-${{ github.run_id }}

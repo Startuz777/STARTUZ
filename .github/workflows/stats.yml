@@ -1,0 +1,30 @@
+name: Repo stats to Telegram
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Every day at 06:00 UTC (09:00 Moscow)
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: main
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+
+      - name: Collect stats and send to Telegram
+        env:
+          GH_TOKEN: ${{ secrets.GH_STATS_TOKEN || github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPO: ${{ github.repository }}
+        run: python3 scripts/startuz_stats.py

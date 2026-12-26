@@ -1,0 +1,36 @@
+name: Bot commands
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Start a long-running listener every 6 hours (GitHub-hosted job limit is 6h).
+    - cron: '5 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-commands
+  cancel-in-progress: true
+
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: main
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+
+      - name: Relay feedback and answer Telegram commands
+        env:
+          GH_TOKEN: ${{ secrets.GH_STATS_TOKEN || github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPO: ${{ github.repository }}
+          LISTEN_SECONDS: "20700"
+        run: python3 scripts/telegram_bot.py
