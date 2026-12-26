@@ -1,0 +1,82 @@
+name: STARTUZ Control Build (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Channel: release (ветка main) | beta (ветка beta, только для тестов)'
+        required: false
+        default: 'release'
+
+permissions:
+  contents: read
+
+jobs:
+  build-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: ${{ github.event.inputs.channel == 'beta' && 'beta' || 'main' }}
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+
+      - name: Generate Gradle wrapper (control)
+        working-directory: control
+        run: gradle wrapper --gradle-version 8.9
+
+      - name: Build Release APK (unsigned)
+        working-directory: control
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK exists
+        working-directory: control
+        run: |
+          ls -lh app/build/outputs/apk/release/ || echo "APK directory not found"
+          test -n "$(ls app/build/outputs/apk/release/*.apk 2>/dev/null)"
+
+      - name: Encrypt unsigned APK
+        working-directory: control
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+        run: |
+          mkdir -p out
+          for f in app/build/outputs/apk/release/*.apk; do
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$ARTIFACT_PASSPHRASE" \
+              --symmetric --cipher-algo AES256 \
+              -o "out/$(basename "$f").gpg" "$f"
+          done
+          rm -f app/build/outputs/apk/release/*.apk
+          ls -lh out/
+
+      - name: Upload encrypted APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.channel == 'beta' && 'beta-control-unsigned-encrypted' || 'control-unsigned-encrypted' }}
+          path: control/out/*.gpg
+          if-no-files-found: error
+          retention-days: 3

@@ -1,0 +1,115 @@
+name: Android Release Build (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Flavor: all | direct | store'
+        required: false
+        default: 'all'
+      channel:
+        description: 'Channel: release (ветка main) | beta (ветка beta, только для тестов)'
+        required: false
+        default: 'release'
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: ${{ github.event.inputs.channel == 'beta' && 'beta' || 'main' }}
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+
+      - name: Inject private DNS servers
+        env:
+          PRIVATE_SSH_KEY: ${{ secrets.PRIVATE_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$PRIVATE_SSH_KEY" > ~/.ssh/startuz_private
+          chmod 600 ~/.ssh/startuz_private
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/startuz_private -o IdentitiesOnly=yes" \
+            git clone --depth 1 git@github.com:Startuz777/STARTUZ-private.git /tmp/startuz-private
+          cp /tmp/startuz-private/servers/Servers.kt app/src/main/java/com/ridmark/aidns/Servers.kt
+          grep -q 'object Servers' app/src/main/java/com/ridmark/aidns/Servers.kt
+          rm -rf /tmp/startuz-private ~/.ssh/startuz_private
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.9
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDirectDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Release APK (unsigned)
+        run: |
+          CH="${{ github.event.inputs.channel == 'beta' && 'beta' || 'release' }}"
+          BN="${{ github.run_number }}"
+          if [ "${{ github.event.inputs.flavor }}" = "direct" ]; then
+            ./gradlew :app:assembleDirectRelease -Pchannel=$CH -PbetaBuild=$BN --no-daemon --stacktrace
+          elif [ "${{ github.event.inputs.flavor }}" = "store" ]; then
+            ./gradlew :app:assembleStoreRelease -Pchannel=$CH -PbetaBuild=$BN --no-daemon --stacktrace
+          else
+            ./gradlew :app:assembleRelease -Pchannel=$CH -PbetaBuild=$BN --no-daemon --stacktrace
+          fi
+
+      - name: Verify APK exists
+        run: |
+          find app/build/outputs/apk -name '*.apk' -exec ls -lh {} \;
+          test -n "$(find app/build/outputs/apk -name '*.apk' 2>/dev/null)"
+
+      - name: Encrypt unsigned APKs
+        env:
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+        run: |
+          mkdir -p out
+          find app/build/outputs/apk -name '*.apk' | while read -r f; do
+            name="$(echo "$f" | sed 's#app/build/outputs/apk/##; s#/#-#g')"
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$ARTIFACT_PASSPHRASE" \
+              --symmetric --cipher-algo AES256 \
+              -o "out/$name.gpg" "$f"
+          done
+          find app/build/outputs/apk -name '*.apk' -delete
+          ls -lh out/
+
+      - name: Upload encrypted APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.channel == 'beta' && 'beta-unsigned-encrypted' || 'release-unsigned-encrypted' }}
+          path: out/*.gpg
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Beta notice
+        if: ${{ github.event.inputs.channel == 'beta' }}
+        run: |
+          echo "::warning::Это БЕТА-сборка из ветки beta. НЕ создавать из неё релиз и НЕ ставить флаг Latest."
