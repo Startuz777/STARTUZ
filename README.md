@@ -35,12 +35,20 @@ Turn it on once and forget: the app keeps the connection alive, restores it afte
 
 ## Which apps are protected
 
-STARTUZ is made for the **official** AI apps and the services they depend on:
+**AI apps (official builds only):**
 
-- **Gemini** — together with the Google services it relies on: the **Google app**, **Google Assistant** and the "Hey Google" hotword, **Google Play services (GMS)**, **Google Services Framework (GSF)** and **Play Market** (needed for sign-in and updates of the Google apps).
-- **Chrome** — for the web versions of AI services.
-- **ChatGPT**, **Claude** and **Grok** — the official apps.
-- **Galaxy Wearable** and its plugins — so your watch keeps working with the phone.
+- **Gemini**
+- **ChatGPT**
+- **Claude**
+- **Grok**
+
+**Additional apps** that the AI apps rely on:
+
+- **Google app, Google Assistant** and the "Hey Google" hotword
+- **Google Play services (GMS)** and **Google Services Framework (GSF)**
+- **Play Market** — needed for sign-in and updates of the Google apps
+- **Chrome** — for the web versions of AI services
+- **Galaxy Wearable** and its plugins — so your watch keeps working with the phone
 
 Clones, modded builds and look-alike apps are **not** supported.
 
