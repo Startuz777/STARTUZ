@@ -8,7 +8,7 @@
 
 **Turn it on once — and forget.** STARTUZ keeps the original **Gemini, ChatGPT, Claude and Grok** apps working on your Android phone — no VPN, no region switching, no hassle.
 
-[**Download**](../../releases/latest) · [Report an issue](../../issues)
+[**Website**](https://startuz777.github.io/STARTUZ/) · [**Download**](../../releases/latest) · [Report an issue](../../issues)
 
 ---
 
