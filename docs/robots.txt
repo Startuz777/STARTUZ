@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://startuz777.github.io/STARTUZ/sitemap.xml
