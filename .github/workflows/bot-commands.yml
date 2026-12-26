@@ -31,6 +31,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_STATS_TOKEN || github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STARTUZ_ADMIN_KEY: ${{ secrets.STARTUZ_ADMIN_KEY }}
           REPO: ${{ github.repository }}
           LISTEN_SECONDS: "20700"
         run: python3 scripts/telegram_bot.py
