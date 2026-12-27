@@ -26,6 +26,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Lint JS (syntax check)
+        run: node --check worker/src/index.js && node --check worker/src/attest.js && node --check worker/src/roots.js
+
       - name: Worker unit tests
         run: node --test worker/test/*.test.mjs
 
@@ -34,8 +37,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install cryptography
-        run: pip install cryptography
+      - name: Install cryptography and ruff
+        run: pip install cryptography ruff
+
+      - name: Lint Python (ruff: pyflakes + syntax errors)
+        run: ruff check --select F,E9 gateway scripts
 
       - name: Gateway unit tests
         run: python3 -m unittest discover -s gateway -p 'test_*.py' -v
