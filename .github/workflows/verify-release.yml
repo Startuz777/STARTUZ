@@ -1,0 +1,41 @@
+name: Verify release APK signature
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.3.58 or control-v1.3.29)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Set up Android SDK (build-tools)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;35.0.0"
+
+      - name: Download release assets and verify v2/v3 signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA256: "5816b2885ab4326bd5477330025ad56d0a58d980a44574105a80aba0bd37fbf5"
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl
+          gh release download "$TAG" -R "${{ github.repository }}" -D dl --pattern '*.apk'
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          echo "apksigner: $APKSIGNER"
+          for f in dl/*.apk; do
+            echo "== $f"
+            "$APKSIGNER" verify --verbose --print-certs "$f" | tee /tmp/out.txt | head -12
+            grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/out.txt
+            grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/out.txt
+            grep -qi "Signer #1 certificate SHA-256 digest: $EXPECTED_SHA256" /tmp/out.txt
+            echo "OK: v2+v3 + cert digest"
+          done
