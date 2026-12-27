@@ -40,7 +40,7 @@ jobs:
       - name: Install cryptography and ruff
         run: pip install cryptography ruff
 
-      - name: Lint Python (ruff: pyflakes + syntax errors)
+      - name: "Lint Python (ruff: pyflakes + syntax errors)"
         run: ruff check --select F,E9 gateway scripts
 
       - name: Gateway unit tests
