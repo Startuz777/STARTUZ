@@ -1,0 +1,27 @@
+name: Gateway heartbeat (healthchecks.io)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check gateway and ping healthchecks.io
+        run: |
+          set -u
+          UUID=e009b496-1546-483d-9fe2-4234c8625ff0
+          if curl -fsS -m 15 https://startuz.duckdns.org/healthz | grep -q '^ok$'; then
+            echo "gateway ok"
+            curl -fsS -m 15 "https://hc-ping.com/$UUID" || true
+          else
+            echo "gateway FAILED"
+            curl -fsS -m 15 "https://hc-ping.com/$UUID/fail" || true
+            exit 1
+          fi
