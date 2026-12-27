@@ -1,0 +1,89 @@
+name: Backups (D1, KV, VPS configs)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Export D1 database
+        env:
+          CF_TOKEN: ${{ secrets.STARTUZ_CF_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.STARTUZ_CF_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          D1=ca1ff13a-8215-4408-94a2-2a8a7c6f0ebf
+          curl -sS -m 60 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/d1/database/$D1/export" \
+            -H "Authorization: Bearer $CF_TOKEN" -H 'content-type: application/json' \
+            -d '{"output_format":"file"}' -o out/export.json
+          URL=$(python3 -c "import json;print(json.load(open('out/export.json'))['result']['signed_url'])")
+          curl -sS -m 180 "$URL" -o out/d1.sql
+          test -s out/d1.sql
+          echo "D1 dump bytes: $(wc -c < out/d1.sql)"
+
+      - name: Export KV config
+        env:
+          CF_TOKEN: ${{ secrets.STARTUZ_CF_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.STARTUZ_CF_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          KV=676b76ac73ed448cab70f636662cc40d
+          curl -sS -m 60 "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/storage/kv/namespaces/$KV/values/config" \
+            -H "Authorization: Bearer $CF_TOKEN" -o out/kv_config.json
+          test -s out/kv_config.json
+
+      - name: Fetch VPS configs
+        env:
+          VPS_KEY: ${{ secrets.STARTUZ_VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.STARTUZ_VPS_HOST }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_KEY" > ~/.ssh/vps && chmod 600 ~/.ssh/vps
+          ssh -i ~/.ssh/vps -o StrictHostKeyChecking=no -o ConnectTimeout=20 root@"$VPS_HOST" \
+            'tar czf - /etc/startuz-gw/config.json /etc/caddy/Caddyfile /etc/systemd/system/startuz-gw.service /opt/startuz-gw/gateway.py 2>/dev/null' \
+            > out/vps_configs.tgz
+          tar tzf out/vps_configs.tgz
+
+      - name: Encrypt, verify restore, push to private repo
+        env:
+          PASS: ${{ secrets.ARTIFACT_PASSPHRASE }}
+          BACKUP_KEY: ${{ secrets.BACKUP_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          for f in out/d1.sql out/kv_config.json out/vps_configs.tgz; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
+          done
+          # тест восстановления: расшифровываем и проверяем, что это SQL
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --decrypt out/d1.sql.gpg > /tmp/d1_check.sql
+          grep -q 'CREATE TABLE' /tmp/d1_check.sql
+          echo "restore check: OK ($(wc -c < /tmp/d1_check.sql) bytes)"
+          sha256sum out/*.gpg > out/MANIFEST.txt
+          date -u >> out/MANIFEST.txt
+          mkdir -p ~/.ssh
+          printf '%s\n' "$BACKUP_KEY" > ~/.ssh/bk && chmod 600 ~/.ssh/bk
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/bk -o IdentitiesOnly=yes"
+          git clone --quiet --depth 1 git@github.com:Startuz777/STARTUZ-source.git repo
+          cd repo
+          if git ls-remote --heads origin backups | grep -q backups; then
+            git fetch --quiet --depth 1 origin backups
+            git checkout --quiet -B backups FETCH_HEAD
+          else
+            git checkout --quiet --orphan backups
+            git rm -rf -q . || true
+          fi
+          mkdir -p backups
+          cp ../out/*.gpg ../out/MANIFEST.txt backups/
+          git add backups
+          git -c user.email=backup@startuz.local -c user.name=startuz-backup commit -q -m "backup $(date -u +%F\ %H:%M)"
+          git push --quiet origin backups
+          echo "backup pushed"
