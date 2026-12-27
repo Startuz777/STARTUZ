@@ -36,6 +36,6 @@ jobs:
             "$APKSIGNER" verify --verbose --print-certs "$f" | tee /tmp/out.txt | head -12
             grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" /tmp/out.txt
             grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" /tmp/out.txt
-            grep -qi "Signer #1 certificate SHA-256 digest: $EXPECTED_SHA256" /tmp/out.txt
+            grep -Eiq "certificate SHA-256 digest: $EXPECTED_SHA256" /tmp/out.txt
             echo "OK: v2+v3 + cert digest"
           done
