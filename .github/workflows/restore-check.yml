@@ -1,0 +1,45 @@
+name: Restore check (backup -> staging D1)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 1 * *'
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout private source (main)
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: main
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+          path: src
+
+      - name: Checkout backups branch
+        uses: actions/checkout@v4
+        with:
+          repository: Startuz777/STARTUZ-source
+          ref: backups
+          ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
+          persist-credentials: false
+          path: backups
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Restore dump into staging D1 and verify
+        env:
+          STARTUZ_CONTROL: ${{ secrets.STARTUZ_CF_TOKEN }}
+          STARTUZ_CF_ACCOUNT: ${{ secrets.STARTUZ_CF_ACCOUNT }}
+          ARTIFACT_PASSPHRASE: ${{ secrets.ARTIFACT_PASSPHRASE }}
+          BACKUP_FILE: backups/backups/d1.sql.gpg
+        run: python3 src/scripts/restore_check.py
