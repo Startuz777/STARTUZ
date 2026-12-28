@@ -53,13 +53,34 @@ jobs:
             > out/vps_configs.tgz
           tar tzf out/vps_configs.tgz
 
+
+      - name: Fetch site database (VPS2)
+        env:
+          VPS2_KEY: ${{ secrets.STARTUZ_VPS2_SSH_KEY }}
+          VPS2_HOST: ${{ secrets.STARTUZ_VPS2_HOST }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$VPS2_KEY" > ~/.ssh/vps2 && chmod 600 ~/.ssh/vps2
+          ssh -i ~/.ssh/vps2 -o StrictHostKeyChecking=no -o ConnectTimeout=20 root@"$VPS2_HOST" \
+            'python3 - <<PY
+import sqlite3
+src = sqlite3.connect("/var/lib/startuz-site/site.db")
+dst = sqlite3.connect("/tmp/site_backup.db")
+src.backup(dst)
+dst.close(); src.close()
+print("ok")
+PY
+cat /tmp/site_backup.db | gzip -9' > out/site_db.sql.gz
+          test -s out/site_db.sql.gz
+          gzip -t out/site_db.sql.gz && echo "site db backup: $(stat -c%s out/site_db.sql.gz) bytes"
+
       - name: Encrypt, verify restore, push to private repo
         env:
           PASS: ${{ secrets.ARTIFACT_PASSPHRASE }}
           BACKUP_KEY: ${{ secrets.BACKUP_SSH_KEY }}
         run: |
           set -euo pipefail
-          for f in out/d1.sql out/kv_config.json out/vps_configs.tgz; do
+          for f in out/d1.sql out/kv_config.json out/vps_configs.tgz out/site_db.sql.gz; do
             gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
           done
           # тест восстановления: расшифровываем и проверяем, что это SQL
