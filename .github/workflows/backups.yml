@@ -62,15 +62,7 @@ jobs:
           set -euo pipefail
           printf '%s\n' "$VPS2_KEY" > ~/.ssh/vps2 && chmod 600 ~/.ssh/vps2
           ssh -i ~/.ssh/vps2 -o StrictHostKeyChecking=no -o ConnectTimeout=20 root@"$VPS2_HOST" \
-            'python3 - <<PY
-import sqlite3
-src = sqlite3.connect("/var/lib/startuz-site/site.db")
-dst = sqlite3.connect("/tmp/site_backup.db")
-src.backup(dst)
-dst.close(); src.close()
-print("ok")
-PY
-cat /tmp/site_backup.db | gzip -9' > out/site_db.sql.gz
+            'startuz-site-backup && cat /tmp/site_backup.db | gzip -9' > out/site_db.sql.gz
           test -s out/site_db.sql.gz
           gzip -t out/site_db.sql.gz && echo "site db backup: $(stat -c%s out/site_db.sql.gz) bytes"
 
