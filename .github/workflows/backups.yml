@@ -2,8 +2,8 @@ name: Backups (D1, KV, VPS configs)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '20 4 * * *'
+  # Расписание перенесено на VPS1: systemd startuz-backup.timer (ежедневно 04:20 UTC),
+  # потому что GitHub Actions cron в этом репозитории сильно запаздывает.
 
 permissions:
   contents: read
