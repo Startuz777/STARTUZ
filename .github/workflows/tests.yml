@@ -21,6 +21,16 @@ jobs:
           ssh-key: ${{ secrets.SOURCE_SSH_KEY }}
           persist-credentials: false
 
+      - name: "Guard: no secrets in docs/book"
+        run: |
+          if [ -f docs/book/99_ACCESS_VAULT.md ]; then
+            echo "::error::docs/book/99_ACCESS_VAULT.md must never be committed"; exit 1
+          fi
+          if grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}' docs/book ; then
+            echo "::error::possible secret in docs/book (see files above)"; exit 1
+          fi
+          echo "docs/book clean"
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
